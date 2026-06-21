@@ -2,8 +2,8 @@ import axios from "axios";
 
 const API_URL = "http://localhost:5000/api/employees";
 
-export const getEmployees = () => {
-    return axios.get(API_URL);
+export const getEmployees = (params = {}) => {
+    return axios.get(API_URL, { params });
 };
 
 export const createEmployee = (data) => {

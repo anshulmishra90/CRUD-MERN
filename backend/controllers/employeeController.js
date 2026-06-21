@@ -18,12 +18,29 @@ const createEmployee = async(req, res) => {
 
 const getEmployees = async(req, res) => {
     try {
-        const employees = await Employee.find();
+        const page = Number(req.query.page) || 1;
+        const limit = Number(req.query.limit) || 5;
+        const search = req.query.search || "";
+        const query = search ? {
+            name: {
+                $regex: search,
+                $options: "i",
+            },
+        } : {};
+
+        const total = await Employee.countDocuments(query);
+        const employees = await Employee.find(query)
+            .sort({ createdAt: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit);
 
         res.status(200).json({
             success: true,
+            page,
+            totalPages: Math.max(Math.ceil(total / limit), 1),
+            totalEmployees: total,
             count: employees.length,
-            data: employees
+            data: employees,
         });
     } catch (error) {
         res.status(500).json({

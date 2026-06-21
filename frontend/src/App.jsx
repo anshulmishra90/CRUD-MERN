@@ -1,310 +1,316 @@
-import { useEffect, useState } from "react";
-import axios from "axios";
+import { useCallback, useEffect, useState } from "react";
+import {
+  createEmployee,
+  deleteEmployee,
+  getEmployees,
+  updateEmployee,
+} from "./services/employeeService";
 
-function App() {
-
-  const [employees, setEmployees] = useState([]);
-  const [formData, setFormData] = useState({
+const emptyForm = {
   name: "",
   email: "",
   department: "",
-  salary: ""
-});
-const [editingId, setEditingId] = useState(null);
-
-  const fetchEmployees = async () => {
-
-  try {
-
-    setLoading(true);
-
-    const res = await axios.get(
-      `http://localhost:5000/api/employees?page=${page}&limit=5&search=${search}`
-    );
-
-    setEmployees(res.data.data);
-    setTotalPages(res.data.totalPages);
-
-  } catch (error) {
-
-    console.log(error);
-
-  } finally {
-
-    setLoading(false);
-
-  }
+  salary: "",
 };
 
-  const handleChange = (e) => {
-  setFormData({
-    ...formData,
-    [e.target.name]: e.target.value
-  });
-};
-const handleEdit = (employee) => {
-  setFormData({
-    name: employee.name,
-    email: employee.email,
-    department: employee.department,
-    salary: employee.salary,
-  });
+const pageSize = 5;
 
-  setEditingId(employee._id);
-};
-const handleDelete = async (id) => {
+function App() {
+  const [employees, setEmployees] = useState([]);
+  const [formData, setFormData] = useState(emptyForm);
+  const [editingId, setEditingId] = useState(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const confirmDelete = window.confirm(
-    "Are you sure you want to delete this employee?"
-  );
-
-  if (!confirmDelete) return;
-
-  try {
-
-    await axios.delete(
-      `http://localhost:5000/api/employees/${id}`
-    );
-
-    fetchEmployees();
-
-  } catch (error) {
-    console.log(error);
-  }
-};
-
-employees.filter(emp =>
-  emp.name.toLowerCase()
-  .includes(search.toLowerCase())
-)
-
-const getEmployees = async (req, res) => {
-    try {
-
-        const page = Number(req.query.page) || 1;
-        const limit = Number(req.query.limit) || 5;
-        const search = req.query.search || "";
-
-        const query = {
-            name: {
-                $regex: search,
-                $options: "i"
-            }
-        };
-
-        const total = await Employee.countDocuments(query);
-
-        const employees = await Employee.find(query)
-            .skip((page - 1) * limit)
-            .limit(limit)
-            .sort({ createdAt: -1 });
-
-        res.status(200).json({
-            success: true,
-            page,
-            totalPages: Math.ceil(total / limit),
-            totalEmployees: total,
-            data: employees
-        });
-
-    } catch (error) {
-
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
-
-    }
-};
-const [page, setPage] = useState(1);
-const [totalPages, setTotalPages] = useState(1);
-const [search, setSearch] = useState("");
-const [loading, setLoading] = useState(false);
-const handleSubmit = async (e) => {
-  e.preventDefault();
-
-  try {
-
-    if (editingId) {
-
-      await axios.put(
-        `http://localhost:5000/api/employees/${editingId}`,
-        formData
-      );
-
-    } else {
-
-      await axios.post(
-        "http://localhost:5000/api/employees",
-        formData
-      );
-
-    }
-
-    fetchEmployees();
-
-    setFormData({
-      name: "",
-      email: "",
-      department: "",
-      salary: ""
+  const fetchEmployeeData = useCallback(() => {
+    return getEmployees({
+      page,
+      limit: pageSize,
+      search,
     });
+  }, [page, search]);
 
-    setEditingId(null);
+  const refreshEmployees = useCallback(async () => {
+    try {
+      const res = await fetchEmployeeData();
 
-  } catch (error) {
-    console.log(error);
-  }
-};
+      setEmployees(res.data.data ?? []);
+      setTotalPages(res.data.totalPages ?? 1);
+      setError("");
+    } catch (err) {
+      console.error(err);
+      setError("Unable to load employees. Check that the backend is running.");
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchEmployeeData]);
 
   useEffect(() => {
-  fetchEmployees();
-}, [page, search]);
+    let ignore = false;
 
-  return (
-    <div className="card p-4 mb-4">
+    fetchEmployeeData()
+      .then((res) => {
+        if (ignore) return;
 
-  <div className="row">
+        setEmployees(res.data.data ?? []);
+        setTotalPages(res.data.totalPages ?? 1);
+        setError("");
+      })
+      .catch((err) => {
+        if (ignore) return;
 
-    <div className="col-md-3">
-      <input
-        className="form-control"
-        type="text"
-        name="name"
-        placeholder="Name"
-        value={formData.name}
-        onChange={handleChange}
-      />
-    </div>
+        console.error(err);
+        setError("Unable to load employees. Check that the backend is running.");
+      })
+      .finally(() => {
+        if (!ignore) {
+          setLoading(false);
+        }
+      });
 
-    <div className="col-md-3">
-      <input
-        className="form-control"
-        type="email"
-        name="email"
-        placeholder="Email"
-        value={formData.email}
-        onChange={handleChange}
-      />
-    </div>
+    return () => {
+      ignore = true;
+    };
+  }, [fetchEmployeeData]);
 
-    <div className="col-md-3">
-      <input
-        className="form-control"
-        type="text"
-        name="department"
-        placeholder="Department"
-        value={formData.department}
-        onChange={handleChange}
-      />
-    </div>
+  const handleChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  };
 
-    <div className="col-md-2">
-      <input
-        className="form-control"
-        type="number"
-        name="salary"
-        placeholder="Salary"
-        value={formData.salary}
-        onChange={handleChange}
-      />
-    </div>
+  const resetForm = () => {
+    setFormData(emptyForm);
+    setEditingId(null);
+  };
 
-    <div className="col-md-1">
-      <button
-        className="btn btn-primary w-100"
-        onClick={handleSubmit}
-      >
-        {editingId ? "Update" : "Add"}
-      </button>
-    </div>
-    <input
-  className="form-control mb-3"
-  type="text"
-  placeholder="Search Employee..."
-  value={search}
-  onChange={(e) => {
+  const handleEdit = (employee) => {
+    setFormData({
+      name: employee.name,
+      email: employee.email,
+      department: employee.department,
+      salary: employee.salary,
+    });
+    setEditingId(employee._id);
+  };
+
+  const handleDelete = async (id) => {
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete this employee?",
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      setLoading(true);
+      await deleteEmployee(id);
+      await refreshEmployees();
+    } catch (err) {
+      console.error(err);
+      setError("Unable to delete employee.");
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    try {
+      setLoading(true);
+
+      if (editingId) {
+        await updateEmployee(editingId, formData);
+      } else {
+        await createEmployee(formData);
+      }
+
+      resetForm();
+      await refreshEmployees();
+    } catch (err) {
+      console.error(err);
+      setError("Unable to save employee. Please check the form values.");
+      setLoading(false);
+    }
+  };
+
+  const handleSearch = (e) => {
     setSearch(e.target.value);
     setPage(1);
-  }}
-/>
-{
-  loading && (
-    <h5>Loading...</h5>
-  )
-}
-<table className="table table-bordered table-striped">
+    setLoading(true);
+  };
 
-  <thead className="table-dark">
-    <tr>
-      <th>Name</th>
-      <th>Email</th>
-      <th>Department</th>
-      <th>Salary</th>
-      <th>Action</th>
-    </tr>
-  </thead>
+  const goToPreviousPage = () => {
+    setPage((currentPage) => Math.max(currentPage - 1, 1));
+    setLoading(true);
+  };
 
-  <tbody>
+  const goToNextPage = () => {
+    setPage((currentPage) => Math.min(currentPage + 1, totalPages));
+    setLoading(true);
+  };
 
-    {employees.map((emp) => (
-      <tr key={emp._id}>
+  return (
+    <main className="container py-4">
+      <h1 className="h3 mb-4">Employee Management</h1>
 
-        <td>{emp.name}</td>
-        <td>{emp.email}</td>
-        <td>{emp.department}</td>
-        <td>{emp.salary}</td>
+      <form className="card p-4 mb-4" onSubmit={handleSubmit}>
+        <div className="row g-3">
+          <div className="col-md-3">
+            <input
+              className="form-control"
+              type="text"
+              name="name"
+              placeholder="Name"
+              value={formData.name}
+              onChange={handleChange}
+              required
+            />
+          </div>
 
-        <td>
+          <div className="col-md-3">
+            <input
+              className="form-control"
+              type="email"
+              name="email"
+              placeholder="Email"
+              value={formData.email}
+              onChange={handleChange}
+              required
+            />
+          </div>
 
+          <div className="col-md-3">
+            <input
+              className="form-control"
+              type="text"
+              name="department"
+              placeholder="Department"
+              value={formData.department}
+              onChange={handleChange}
+              required
+            />
+          </div>
+
+          <div className="col-md-2">
+            <input
+              className="form-control"
+              type="number"
+              name="salary"
+              placeholder="Salary"
+              value={formData.salary}
+              onChange={handleChange}
+              min="0"
+              required
+            />
+          </div>
+
+          <div className="col-md-1 d-grid">
+            <button className="btn btn-primary" type="submit">
+              {editingId ? "Update" : "Add"}
+            </button>
+          </div>
+        </div>
+
+        {editingId && (
           <button
-            className="btn btn-warning btn-sm me-2"
-            onClick={() => handleEdit(emp)}
+            className="btn btn-link align-self-start px-0 mt-3"
+            type="button"
+            onClick={resetForm}
           >
-            Edit
+            Cancel edit
           </button>
+        )}
+      </form>
 
-          <button
-            className="btn btn-danger btn-sm"
-            onClick={() => handleDelete(emp._id)}
-          >
-            Delete
-          </button>
+      <input
+        className="form-control mb-3"
+        type="text"
+        placeholder="Search employee..."
+        value={search}
+        onChange={handleSearch}
+      />
 
-        </td>
+      {error && <div className="alert alert-danger">{error}</div>}
+      {loading && <div className="alert alert-info">Loading employees...</div>}
 
-      </tr>
-    ))}
+      <div className="table-responsive">
+        <table className="table table-bordered table-striped align-middle">
+          <thead className="table-dark">
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Department</th>
+              <th>Salary</th>
+              <th>Action</th>
+            </tr>
+          </thead>
 
-  </tbody>
+          <tbody>
+            {!loading && employees.length === 0 && (
+              <tr>
+                <td className="text-center" colSpan="5">
+                  No employees found.
+                </td>
+              </tr>
+            )}
 
-</table>
-<div className="d-flex gap-2 mt-3">
+            {employees.map((employee) => (
+              <tr key={employee._id}>
+                <td>{employee.name}</td>
+                <td>{employee.email}</td>
+                <td>{employee.department}</td>
+                <td>{employee.salary}</td>
+                <td>
+                  <button
+                    className="btn btn-warning btn-sm me-2"
+                    type="button"
+                    onClick={() => handleEdit(employee)}
+                  >
+                    Edit
+                  </button>
 
-  <button
-    className="btn btn-secondary"
-    disabled={page === 1}
-    onClick={() => setPage(page - 1)}
-  >
-    Previous
-  </button>
+                  <button
+                    className="btn btn-danger btn-sm"
+                    type="button"
+                    onClick={() => handleDelete(employee._id)}
+                  >
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-  <span className="mt-2">
-    Page {page} of {totalPages}
-  </span>
+      <div className="d-flex align-items-center gap-2 mt-3">
+        <button
+          className="btn btn-secondary"
+          type="button"
+          disabled={page === 1 || loading}
+          onClick={goToPreviousPage}
+        >
+          Previous
+        </button>
 
-  <button
-    className="btn btn-secondary"
-    disabled={page === totalPages}
-    onClick={() => setPage(page + 1)}
-  >
-    Next
-  </button>
+        <span>
+          Page {page} of {totalPages}
+        </span>
 
-</div>
-  </div>
-
-</div>
+        <button
+          className="btn btn-secondary"
+          type="button"
+          disabled={page === totalPages || loading}
+          onClick={goToNextPage}
+        >
+          Next
+        </button>
+      </div>
+    </main>
   );
 }
 
